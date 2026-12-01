@@ -13,8 +13,8 @@ dependencies beyond Julia's standard library, and every function compiles with
 - **Snake seeding** into pools.
 - **Brackets:** single and double elimination (with an optional second final),
   third-, fifth-, and ninth-place games, full placement, and an upper and lower
-  split. Then time slots and fields
-  for every game, with rest between a team's games.
+  split. Then time slots and fields for every game, with rest between a team's
+  games.
 - **Fields:** for games already given start times, choose fields so each team plays
   evenly across them.
 

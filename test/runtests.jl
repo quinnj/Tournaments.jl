@@ -180,18 +180,21 @@ import Tournaments as T
                   for (index, match) in enumerate(plan.matches) for side in (match.home, match.away))
         @test Set(side.team for match in plan.matches for side in (match.home, match.away)
                   if side.team !== nothing) == Set("t$(i)" for i in 1:6)
-        # Double elimination: everyone but the champion loses twice.
-        double = T.plan_bracket(["t$(i)" for i in 1:8]; bracket_type = "double")
-        @test length(double.matches) == 2 * 8 - 2
-        # A second final adds one game after the grand final, between its winner and loser.
-        reset = T.plan_bracket(["t$(i)" for i in 1:8]; bracket_type = "double", grand_final_reset = true)
-        @test reset.matches[1:(end - 1)] == double.matches
-        grand_final, second = length(double.matches), reset.matches[end]
-        @test (second.round_number, second.slot_number) == (double.matches[grand_final].round_number + 1, 1)
-        @test (second.home.source_match_index, second.home.take) == (grand_final, "winner")
-        @test (second.away.source_match_index, second.away.take) == (grand_final, "loser")
-        @test_throws ArgumentError T.plan_bracket(["t$(i)" for i in 1:8]; grand_final_reset = true)
-        third =T.plan_bracket(["t$(i)" for i in 1:8]; third_place = true)
+        # A reset adds one game even for just two teams or a bracket with byes.
+        for n in (2, 3, 8)
+            teams = ["t$(i)" for i in 1:n]
+            double = T.plan_bracket(teams; bracket_type = "double")
+            reset = T.plan_bracket(teams; bracket_type = "double", grand_final_reset = true)
+            @test length(double.matches) == 2 * n - 2
+            @test reset.matches[1:(end - 1)] == double.matches
+            grand_final = lastindex(double.matches)
+            second = last(reset.matches)
+            @test (second.round_number, second.slot_number) == (last(double.matches).round_number + 1, 1)
+            @test (second.home.source_match_index, second.home.take) == (grand_final, "winner")
+            @test (second.away.source_match_index, second.away.take) == (grand_final, "loser")
+        end
+        @test_throws ArgumentError T.plan_bracket(["a", "b"]; grand_final_reset = true)
+        third = T.plan_bracket(["t$(i)" for i in 1:8]; third_place = true)
         @test count(match -> match.slot_number == 2 && match.home.take == "loser", third.matches) == 1
         @test_throws ArgumentError T.plan_bracket(["a"])
         @test_throws ArgumentError T.plan_bracket(["a", "b"]; bracket_type = "triple")

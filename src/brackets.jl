@@ -110,12 +110,13 @@ the first-round byes when the count isn't a power of two.
   round of 16 teams.
 - `full_placement`: every round's losers keep playing, so every team gets a final
   place.
-- `grand_final_reset`: for a double elimination, a second final after the grand
-  final, between its winner (home) and its loser (away). It is needed only when the
-  losers-bracket champion wins the grand final, so both teams have lost once.
+- `grand_final_reset`: include a second final in the double-elimination plan.
+  Its home side takes the grand final's winner and its away side takes the loser.
+  The caller plays it only if the losers-bracket champion wins the grand final.
 
-A double elimination already places everyone it can, and so does full placement,
-so neither combines with the other options; a third-place game needs four teams.
+Double elimination and full placement each require one bracket and cannot be
+combined with each other or with separate consolation games. A third-place game
+needs four teams.
 
 Throws an `ArgumentError` for fewer than two seeds, a repeated seed, an unknown
 option or one of those combinations, an upper/lower split of fewer than four teams,

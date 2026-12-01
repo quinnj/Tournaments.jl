@@ -18,13 +18,13 @@ function run_checks()::Bool
     ok &= check("swiss_round", length(pairs) == 2 && bye == "e")
     ok &= check("snake_pools", T.snake_pools(6, 2) == [1, 2, 2, 1, 1, 2])
     ok &= check("bracket_order", T.bracket_order(4) == [1, 4, 2, 3])
-    plan = T.plan_bracket(teams; bracket_type = "double")
+    plan = T.plan_bracket(teams; bracket_type = "double", grand_final_reset = true)
     placement = T.plan_bracket(teams; third_place = true, full_placement = false)
-    ok &= check("plan_bracket", length(plan.matches) == 10 && length(placement.matches) == 6)
+    ok &= check("plan_bracket", length(plan.matches) == 11 && length(placement.matches) == 6)
     start = DateTime(2026, 6, 6, 9)
     held = T.HeldTime("f1" => [(start, start + Hour(1))])
     schedule = T.schedule_bracket(plan, start, 60, ["f1", "f2"]; held, rest_slots = 1)
-    ok &= check("schedule_bracket", length(schedule.games) == 10 && schedule.scheduled_ends_at !== nothing)
+    ok &= check("schedule_bracket", length(schedule.games) == 11 && schedule.scheduled_ends_at !== nothing)
     games = @NamedTuple{home::String, away::String, starts_at::DateTime, ends_at::DateTime}[]
     for (index, round) in enumerate(rounds), (home, away) in round
         starts_at = start + Hour(index)
