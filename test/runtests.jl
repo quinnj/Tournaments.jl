@@ -183,7 +183,15 @@ import Tournaments as T
         # Double elimination: everyone but the champion loses twice.
         double = T.plan_bracket(["t$(i)" for i in 1:8]; bracket_type = "double")
         @test length(double.matches) == 2 * 8 - 2
-        third = T.plan_bracket(["t$(i)" for i in 1:8]; third_place = true)
+        # A second final adds one game after the grand final, between its winner and loser.
+        reset = T.plan_bracket(["t$(i)" for i in 1:8]; bracket_type = "double", grand_final_reset = true)
+        @test reset.matches[1:(end - 1)] == double.matches
+        grand_final, second = length(double.matches), reset.matches[end]
+        @test (second.round_number, second.slot_number) == (double.matches[grand_final].round_number + 1, 1)
+        @test (second.home.source_match_index, second.home.take) == (grand_final, "winner")
+        @test (second.away.source_match_index, second.away.take) == (grand_final, "loser")
+        @test_throws ArgumentError T.plan_bracket(["t$(i)" for i in 1:8]; grand_final_reset = true)
+        third =T.plan_bracket(["t$(i)" for i in 1:8]; third_place = true)
         @test count(match -> match.slot_number == 2 && match.home.take == "loser", third.matches) == 1
         @test_throws ArgumentError T.plan_bracket(["a"])
         @test_throws ArgumentError T.plan_bracket(["a", "b"]; bracket_type = "triple")
@@ -231,8 +239,8 @@ import Tournaments as T
         end
         # Every team in a game comes from a game feeding it or from its seed, so
         # waiting `rest_slots` after each feeder rests every team that long.
-        for options in ((; bracket_type = "double"), (; full_placement = true),
-                        (; third_place = true, fifth_place = true)),
+        for options in ((; bracket_type = "double"), (; bracket_type = "double", grand_final_reset = true),
+                        (; full_placement = true), (; third_place = true, fifth_place = true)),
                 team_count in 8:3:26, field_count in 1:5, rest_slots in 0:2
             plan = T.plan_bracket(["t$(i)" for i in 1:team_count]; options...)
             games = T.schedule_bracket(plan, start, 60, fields(field_count); rest_slots).games
