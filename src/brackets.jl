@@ -45,8 +45,9 @@ end
 
 One game in a [`BracketPlan`](@ref).
 
-- `round_number`: rounds count from 1. A double elimination's losers rounds, and
-  consolation and placement games, continue the count after the main rounds.
+- `round_number`: rounds count from 1. A double elimination's losers rounds, its
+  grand final and second final, and consolation and placement games, continue the
+  count after the main rounds.
 - `slot_number`: the game's place in its round. The main bracket uses 1 and up (an
   upper/lower split's lower half uses 101 and up). The losers bracket uses 101 and up,
   third place 2, fifth place 201 and up, ninth place 301 and up, and full-placement
@@ -92,12 +93,14 @@ _BracketBuilder() = _BracketBuilder(BracketMatch[])
 """
     plan_bracket(seeds::Vector{String}; bracket_type = "single", split_mode = "single",
                  third_place = false, fifth_place = false, ninth_place = false,
-                 full_placement = false) -> BracketPlan
+                 full_placement = false, grand_final_reset = false) -> BracketPlan
 
 Every game of an elimination bracket for `seeds`, best seed first. Top seeds get
 the first-round byes when the count isn't a power of two.
 
 - `bracket_type`: `"single"`, or `"double"` for a losers bracket and a grand final.
+  The grand final's home side is the winners-bracket champion and its away side
+  the losers-bracket champion.
 - `split_mode`: `"single"`, or `"upper_lower"` for two brackets, the top half of the
   seeds in one and the rest in the other (at least four teams).
 - `third_place`: the semifinal losers play for third.
@@ -107,18 +110,23 @@ the first-round byes when the count isn't a power of two.
   round of 16 teams.
 - `full_placement`: every round's losers keep playing, so every team gets a final
   place.
+- `grand_final_reset`: include a second final in the double-elimination plan.
+  Its home side takes the grand final's winner and its away side takes the loser.
+  The caller plays it only if the losers-bracket champion wins the grand final.
 
-A double elimination already places everyone it can, and so does full placement,
-so neither combines with the other options; a third-place game needs four teams.
+Double elimination and full placement each require one bracket and cannot be
+combined with each other or with separate consolation games. A third-place game
+needs four teams.
 
 Throws an `ArgumentError` for fewer than two seeds, a repeated seed, an unknown
 option or one of those combinations, an upper/lower split of fewer than four teams,
-or a fifth- or ninth-place game without the full round it needs.
+a fifth- or ninth-place game without the full round it needs, or a second final
+without double elimination.
 """
 function plan_bracket(seeds::Vector{String}; bracket_type::String = "single",
                       split_mode::String = "single", third_place::Bool = false,
                       fifth_place::Bool = false, ninth_place::Bool = false,
-                      full_placement::Bool = false)
+                      full_placement::Bool = false, grand_final_reset::Bool = false)
     length(seeds) >= 2 || throw(ArgumentError("At least two teams are required for a bracket"))
     bracket_type in ("single", "double") ||
         throw(ArgumentError("bracket_type must be single or double"))
@@ -132,6 +140,8 @@ function plan_bracket(seeds::Vector{String}; bracket_type::String = "single",
         throw(ArgumentError("Double elimination already places everyone it can - drop the consolation and split options"))
     full_placement && (third_place || fifth_place || ninth_place || split_mode != "single") &&
         throw(ArgumentError("Full placement already includes every consolation game - drop the other options"))
+    grand_final_reset && bracket_type != "double" &&
+        throw(ArgumentError("A second final needs double elimination"))
     builder = _BracketBuilder()
     seed_refs = BracketFeeder[]
     for (index, team) in enumerate(seeds)
@@ -189,8 +199,10 @@ function plan_bracket(seeds::Vector{String}; bracket_type::String = "single",
         if !isempty(upper_tree) && length(carriers) == 1
             carrier = carriers[1]
             carrier === nothing && error("double-elimination carrier cannot be empty")
-            _add_bracket_match!(builder, next_round[] + 1, 1, 1,
+            grand_final = _add_bracket_match!(builder, next_round[] + 1, 1, 1,
                 _source_bracket_feeder(upper_tree[end]), carrier)
+            grand_final_reset && _add_bracket_match!(builder, next_round[] + 2, 1, 1,
+                _source_bracket_feeder(grand_final), _source_bracket_feeder(grand_final, "loser"))
         end
     end
 

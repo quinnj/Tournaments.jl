@@ -10,8 +10,9 @@ are strings, times are `Dates.DateTime`s, and fields are strings.
   rematches when they can, with byes.
 - [`snake_pools`](@ref): snake seeding into pools.
 - [`bracket_order`](@ref), [`plan_bracket`](@ref), and [`schedule_bracket`](@ref):
-  single and double elimination, consolation games, full placement, and an upper
-  and lower split, then time slots and fields for every game.
+  single and double elimination (with an optional second final), consolation
+  games, full placement, and an upper and lower split, then time slots and fields
+  for every game.
 - [`assign_fields`](@ref): fields for games already given start times, so each
   team plays evenly across the fields.
 

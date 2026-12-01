@@ -11,9 +11,10 @@ dependencies beyond Julia's standard library, and every function compiles with
   each, with home and away games split evenly.
 - **Swiss rounds** that avoid rematches when they can, with byes.
 - **Snake seeding** into pools.
-- **Brackets:** single and double elimination, third-, fifth-, and ninth-place
-  games, full placement, and an upper and lower split. Then time slots and fields
-  for every game, with rest between a team's games.
+- **Brackets:** single and double elimination (with an optional second final),
+  third-, fifth-, and ninth-place games, full placement, and an upper and lower
+  split. Then time slots and fields for every game, with rest between a team's
+  games.
 - **Fields:** for games already given start times, choose fields so each team plays
   evenly across them.
 
@@ -75,7 +76,7 @@ Nothing is exported; call them through the module.
 | `swiss_pairings(standings, played)` | A rematch-free pairing when one exists. |
 | `snake_pools(count, pool_count)` | Each seed's pool, dealt in a snake. |
 | `bracket_order(size)` | Seed order for a bracket of `size` (1 meets 2 only in the final). |
-| `plan_bracket(seeds; bracket_type, split_mode, third_place, fifth_place, ninth_place, full_placement)` | A `BracketPlan`: every game, fed by a seed or by the winner or loser of an earlier game. |
+| `plan_bracket(seeds; bracket_type, split_mode, third_place, fifth_place, ninth_place, full_placement, grand_final_reset)` | A `BracketPlan`: every game, fed by a seed or by the winner or loser of an earlier game. |
 | `schedule_bracket(plan, starts_at, round_length_minutes, fields; held, rest_slots)` | A `BracketSchedule`: each game's time slot and field. |
 | `assign_fields(games, fields; held)` | A field for each game, spreading every team's games evenly. |
 | `field_free(held, field, starts_at, ends_at)` | Whether held field time leaves a field free. |
