@@ -1,9 +1,9 @@
 # Tournaments.jl
 
-[![CI](https://github.com/JuliaServices/Tournaments.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/JuliaServices/Tournaments.jl/actions/workflows/ci.yml)
+[![CI](https://github.com/quinnj/Tournaments.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/quinnj/Tournaments.jl/actions/workflows/ci.yml)
 
 Pairings, draws, and brackets for leagues and tournaments, over plain data: team ids
-are strings, times are `Dates.DateTime`s, and fields are strings. It has no
+and field ids are strings. Schedules keep the supplied `Dates.AbstractDateTime` type. It has no
 dependencies beyond Julia's standard library, and every function compiles with
 `juliac --trim=safe`.
 
@@ -30,7 +30,7 @@ It isn't registered yet, so add it by URL:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/JuliaServices/Tournaments.jl")
+Pkg.add(url = "https://github.com/quinnj/Tournaments.jl")
 ```
 
 ## Example: a round robin for six teams on three fields
@@ -82,7 +82,10 @@ Nothing is exported; call them through the module.
 | `field_free(held, field, starts_at, ends_at)` | Whether held field time leaves a field free. |
 
 `held` is a `Tournaments.HeldTime`, a `Dict` from field to the `(starts_at, ends_at)`
-spans already booked on it. Each function's docstring has the details, including
+spans already booked on it. This alias uses `DateTime`. For another timestamp type
+`T`, use `Tournaments.HeldIntervals{T}` and supply game times of the same type.
+Bracket times must support adding `Dates.Minute` without losing precision.
+Each function's docstring has the details, including
 the shapes where an even field split isn't possible.
 
 ## Tests

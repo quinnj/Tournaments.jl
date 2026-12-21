@@ -394,37 +394,64 @@ function _add_bracket_placement_ladder!(builder::_BracketBuilder,
 end
 
 """
-    BracketGame
+    BracketGame{T<:Dates.AbstractDateTime}
 
 When and where one [`BracketPlan`](@ref) game plays: the game's index in the plan's
 `matches` (`plan_index`), its start and end (`nothing` for an untimed bracket), its
 field, and its time slot, counted from 1 (games in one slot play together).
 """
-Base.@kwdef struct BracketGame
+Base.@kwdef struct BracketGame{T<:Dates.AbstractDateTime}
     plan_index::Int
-    starts_at::Union{DateTime,Nothing} = nothing
-    ends_at::Union{DateTime,Nothing} = nothing
+    starts_at::Union{T,Nothing} = nothing
+    ends_at::Union{T,Nothing} = nothing
     field::Union{String,Nothing} = nothing
     slot::Int
 end
 
+# With neither timestamp present there is no type to infer.
+BracketGame(index::Int, ::Nothing, ::Nothing, field::Union{String,Nothing}, slot::Int) =
+    BracketGame{DateTime}(index, nothing, nothing, field, slot)
+
 """
-    BracketSchedule
+    BracketSchedule{T<:Dates.AbstractDateTime}
 
 A [`BracketPlan`](@ref) laid into time slots: one [`BracketGame`](@ref) per plan
 game, in plan order, how many slots it takes (`time_slot_count`), and when the
 last slot ends (`scheduled_ends_at`, `nothing` for an untimed bracket).
 """
-Base.@kwdef struct BracketSchedule
-    games::Vector{BracketGame} = BracketGame[]
-    time_slot_count::Int = 0
-    scheduled_ends_at::Union{DateTime,Nothing} = nothing
+struct BracketSchedule{T<:Dates.AbstractDateTime}
+    games::Vector{BracketGame{T}}
+    time_slot_count::Int
+    scheduled_ends_at::Union{T,Nothing}
+end
+
+function BracketSchedule{T}(; games::Vector{BracketGame{T}} = BracketGame{T}[],
+                            time_slot_count::Int = 0,
+                            scheduled_ends_at::Union{T,Nothing} = nothing) where {T<:Dates.AbstractDateTime}
+    return BracketSchedule{T}(games, time_slot_count, scheduled_ends_at)
+end
+
+# A vector built with BracketGame[] has no timestamp parameter.
+function BracketSchedule(games::Vector{BracketGame}, count::Int, ends_at)
+    T = isempty(games) ? (ends_at === nothing ? DateTime : typeof(ends_at)) :
+        _game_timestamp_type(first(games))
+    return BracketSchedule{T}(games, count, ends_at)
+end
+
+_game_timestamp_type(::BracketGame{T}) where {T} = T
+
+function BracketSchedule(; games = nothing, time_slot_count::Int = 0, scheduled_ends_at = nothing)
+    if games === nothing
+        T = scheduled_ends_at === nothing ? DateTime : typeof(scheduled_ends_at)
+        return BracketSchedule{T}(; time_slot_count, scheduled_ends_at)
+    end
+    return BracketSchedule(games, time_slot_count, scheduled_ends_at)
 end
 
 """
-    schedule_bracket(plan::BracketPlan, starts_at::Union{DateTime,Nothing},
+    schedule_bracket(plan::BracketPlan, starts_at::Union{Dates.AbstractDateTime,Nothing},
                      round_length_minutes::Int, fields::Vector{String};
-                     held::HeldTime = HeldTime(), rest_slots::Int = 0) -> BracketSchedule
+                     held::HeldIntervals = HeldTime(), rest_slots::Int = 0) -> BracketSchedule
 
 Lay a bracket plan into back-to-back time slots of `round_length_minutes`,
 starting at `starts_at`, with at most one game per field in each slot.
@@ -438,15 +465,21 @@ main bracket instead of waiting for its final. A timed bracket skips the fields
 that `held` books in each slot. With `starts_at = nothing` the bracket is untimed:
 games get slots and fields but no times.
 
+`starts_at` and `held` accept any `Dates.AbstractDateTime` type supporting `+ Minute`
+and `<` (such as `DateTime` or `Durations.Timestamp{Microsecond}`), returning a
+`BracketSchedule{T}` parameterized by that timestamp type.
+
 An empty plan or no fields gives an empty schedule, whatever the other arguments.
 Otherwise a timed bracket needs a positive `round_length_minutes`, and a negative
 `rest_slots` or a repeated field id is an `ArgumentError`.
 """
-function schedule_bracket(plan::BracketPlan, starts_at::Union{DateTime,Nothing},
+function schedule_bracket(plan::BracketPlan, starts_at::Union{Dates.AbstractDateTime,Nothing},
                           round_length_minutes::Int, fields::Vector{String};
-                          held::HeldTime = HeldTime(), rest_slots::Int = 0)
-    isempty(plan.matches) && return BracketSchedule()
-    isempty(fields) && return BracketSchedule()
+                          held::HeldIntervals{H} = HeldTime(),
+                          rest_slots::Int = 0) where {H<:Dates.AbstractDateTime}
+    S = starts_at === nothing ? H : typeof(starts_at)
+    isempty(plan.matches) && return BracketSchedule{S}()
+    isempty(fields) && return BracketSchedule{S}()
     starts_at === nothing || round_length_minutes > 0 ||
         throw(ArgumentError("A timed bracket needs a positive round length"))
     rest_slots >= 0 || throw(ArgumentError("rest_slots cannot be negative"))
@@ -488,24 +521,23 @@ function schedule_bracket(plan::BracketPlan, starts_at::Union{DateTime,Nothing},
         free = free_in_slot[slot]
         field_of[index] = free[mod1(slot - 1 + games_in_slot[slot], length(free))]
     end
-    scheduled = BracketGame[]
+    scheduled = BracketGame{S}[]
     for index in eachindex(matches)
         game_starts_at = starts_at === nothing ? nothing :
             starts_at + (slot_of[index] - 1) * round_length
-        push!(scheduled, BracketGame(;
-            plan_index = index,
-            starts_at = game_starts_at,
-            ends_at = game_starts_at === nothing ? nothing : game_starts_at + round_length,
-            field = fields[field_of[index]],
-            slot = slot_of[index],
+        push!(scheduled, BracketGame{S}(
+            index,
+            game_starts_at,
+            game_starts_at === nothing ? nothing : game_starts_at + round_length,
+            fields[field_of[index]],
+            slot_of[index],
         ))
     end
     slot_count = length(games_in_slot)
-    return BracketSchedule(;
-        games = scheduled,
-        time_slot_count = slot_count,
-        scheduled_ends_at = starts_at === nothing ? nothing :
-            starts_at + slot_count * round_length,
+    return BracketSchedule{S}(
+        scheduled,
+        slot_count,
+        starts_at === nothing ? nothing : starts_at + slot_count * round_length,
     )
 end
 
@@ -513,8 +545,8 @@ end
 Indexes of the `fields` that `held` leaves free in bracket slot `slot_index`
 (counted from 0 at `starts_at`). Every field is free in an untimed bracket.
 """
-function _free_bracket_fields(held::HeldTime, fields::Vector{String},
-        starts_at::Union{DateTime,Nothing}, slot_index::Int, round_length::Minute)
+function _free_bracket_fields(held::HeldIntervals, fields::Vector{String},
+        starts_at::Union{Dates.AbstractDateTime,Nothing}, slot_index::Int, round_length::Minute)
     starts_at === nothing && return collect(eachindex(fields))
     slot_start = starts_at + slot_index * round_length
     return Int[index for index in eachindex(fields)
