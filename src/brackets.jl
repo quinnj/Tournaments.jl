@@ -400,36 +400,22 @@ When and where one [`BracketPlan`](@ref) game plays: the game's index in the pla
 `matches` (`plan_index`), its start and end (`nothing` for an untimed bracket), its
 field, and its time slot, counted from 1 (games in one slot play together).
 """
-struct BracketGame{T<:Dates.AbstractDateTime}
+Base.@kwdef struct BracketGame{T<:Dates.AbstractDateTime}
     plan_index::Int
-    starts_at::Union{T,Nothing}
-    ends_at::Union{T,Nothing}
-    field::Union{String,Nothing}
+    starts_at::Union{T,Nothing} = nothing
+    ends_at::Union{T,Nothing} = nothing
+    field::Union{String,Nothing} = nothing
     slot::Int
 end
 
-function BracketGame{T}(; plan_index::Int,
-                        starts_at::Union{T,Nothing} = nothing,
-                        ends_at::Union{T,Nothing} = nothing,
-                        field::Union{String,Nothing} = nothing,
-                        slot::Int) where {T<:Dates.AbstractDateTime}
-    return BracketGame{T}(plan_index, starts_at, ends_at, field, slot)
-end
-
-function BracketGame(; plan_index::Int,
-                     starts_at::Union{Dates.AbstractDateTime,Nothing} = nothing,
-                     ends_at::Union{Dates.AbstractDateTime,Nothing} = nothing,
-                     field::Union{String,Nothing} = nothing,
-                     slot::Int)
-    T = starts_at !== nothing ? typeof(starts_at) :
-        ends_at !== nothing ? typeof(ends_at) : DateTime
-    return BracketGame{T}(plan_index, starts_at, ends_at, field, slot)
-end
+# With neither timestamp present there is no type to infer.
+BracketGame(index::Int, ::Nothing, ::Nothing, field::Union{String,Nothing}, slot::Int) =
+    BracketGame{DateTime}(index, nothing, nothing, field, slot)
 
 """
     BracketSchedule{T<:Dates.AbstractDateTime}
 
-A [`BracketPlan`](@ref) laid into time slots: one [`BracketGame{T}`](@ref) per plan
+A [`BracketPlan`](@ref) laid into time slots: one [`BracketGame`](@ref) per plan
 game, in plan order, how many slots it takes (`time_slot_count`), and when the
 last slot ends (`scheduled_ends_at`, `nothing` for an untimed bracket).
 """
@@ -445,10 +431,21 @@ function BracketSchedule{T}(; games::Vector{BracketGame{T}} = BracketGame{T}[],
     return BracketSchedule{T}(games, time_slot_count, scheduled_ends_at)
 end
 
-function BracketSchedule(; games::Vector{BracketGame{T}} = BracketGame{DateTime}[],
-                         time_slot_count::Int = 0,
-                         scheduled_ends_at::Union{T,Nothing} = nothing) where {T<:Dates.AbstractDateTime}
-    return BracketSchedule{T}(games, time_slot_count, scheduled_ends_at)
+# A vector built with BracketGame[] has no timestamp parameter.
+function BracketSchedule(games::Vector{BracketGame}, count::Int, ends_at)
+    T = isempty(games) ? (ends_at === nothing ? DateTime : typeof(ends_at)) :
+        _game_timestamp_type(first(games))
+    return BracketSchedule{T}(games, count, ends_at)
+end
+
+_game_timestamp_type(::BracketGame{T}) where {T} = T
+
+function BracketSchedule(; games = nothing, time_slot_count::Int = 0, scheduled_ends_at = nothing)
+    if games === nothing
+        T = scheduled_ends_at === nothing ? DateTime : typeof(scheduled_ends_at)
+        return BracketSchedule{T}(; time_slot_count, scheduled_ends_at)
+    end
+    return BracketSchedule(games, time_slot_count, scheduled_ends_at)
 end
 
 """
@@ -476,24 +473,11 @@ An empty plan or no fields gives an empty schedule, whatever the other arguments
 Otherwise a timed bracket needs a positive `round_length_minutes`, and a negative
 `rest_slots` or a repeated field id is an `ArgumentError`.
 """
-function schedule_bracket(plan::BracketPlan, starts_at::Union{T,Nothing},
-                          round_length_minutes::Int, fields::Vector{String};
-                          held::HeldIntervals{H} = HeldTime(),
-                          rest_slots::Int = 0) where {T<:Dates.AbstractDateTime, H<:Dates.AbstractDateTime}
-    S = starts_at === nothing ? H : T
-    return _schedule_bracket(S, plan, starts_at, round_length_minutes, fields, held, rest_slots)
-end
-
-function schedule_bracket(plan::BracketPlan, starts_at::Nothing,
+function schedule_bracket(plan::BracketPlan, starts_at::Union{Dates.AbstractDateTime,Nothing},
                           round_length_minutes::Int, fields::Vector{String};
                           held::HeldIntervals{H} = HeldTime(),
                           rest_slots::Int = 0) where {H<:Dates.AbstractDateTime}
-    return _schedule_bracket(H, plan, nothing, round_length_minutes, fields, held, rest_slots)
-end
-
-function _schedule_bracket(::Type{S}, plan::BracketPlan, starts_at::Union{S,Nothing},
-                           round_length_minutes::Int, fields::Vector{String},
-                           held::HeldIntervals{H}, rest_slots::Int) where {S<:Dates.AbstractDateTime, H<:Dates.AbstractDateTime}
+    S = starts_at === nothing ? H : typeof(starts_at)
     isempty(plan.matches) && return BracketSchedule{S}()
     isempty(fields) && return BracketSchedule{S}()
     starts_at === nothing || round_length_minutes > 0 ||
@@ -561,15 +545,10 @@ end
 Indexes of the `fields` that `held` leaves free in bracket slot `slot_index`
 (counted from 0 at `starts_at`). Every field is free in an untimed bracket.
 """
-function _free_bracket_fields(held::HeldIntervals{H}, fields::Vector{String},
-        starts_at::Union{T,Nothing}, slot_index::Int, round_length::Minute) where {H<:Dates.AbstractDateTime, T<:Dates.AbstractDateTime}
+function _free_bracket_fields(held::HeldIntervals, fields::Vector{String},
+        starts_at::Union{Dates.AbstractDateTime,Nothing}, slot_index::Int, round_length::Minute)
     starts_at === nothing && return collect(eachindex(fields))
     slot_start = starts_at + slot_index * round_length
     return Int[index for index in eachindex(fields)
         if field_free(held, fields[index], slot_start, slot_start + round_length)]
-end
-
-function _free_bracket_fields(held::HeldIntervals{H}, fields::Vector{String},
-        starts_at::Nothing, slot_index::Int, round_length::Minute) where {H<:Dates.AbstractDateTime}
-    return collect(eachindex(fields))
 end

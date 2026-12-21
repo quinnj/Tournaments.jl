@@ -10,7 +10,7 @@ const HeldIntervals{T<:Dates.AbstractDateTime} = Dict{String,Vector{Tuple{T,T}}}
 """
     HeldTime
 
-Convenience alias for [`HeldIntervals{DateTime}`](@ref).
+The `DateTime` specialization of [`HeldIntervals`](@ref).
 """
 const HeldTime = HeldIntervals{DateTime}
 
@@ -21,9 +21,8 @@ Whether `field` is free from `starts_at` to `ends_at`: no span `held` books on i
 overlaps that time. Spans that only touch, one ending as the other starts, don't
 overlap.
 """
-function field_free(held::HeldIntervals{H}, field_id::String,
-                    starts_at::T, ends_at::T) where {H<:Dates.AbstractDateTime, T<:Dates.AbstractDateTime}
-    isempty(held) && return true
+function field_free(held::HeldIntervals, field_id::String,
+                    starts_at::T, ends_at::T) where {T<:Dates.AbstractDateTime}
     spans = get(held, field_id, nothing)
     spans === nothing && return true
     return !any(span -> span[1] < ends_at && starts_at < span[2], spans)
@@ -63,7 +62,7 @@ start together, so a game still running when a later one starts is an
 `ArgumentError`, as are repeated field ids.
 """
 function assign_fields(games::AbstractVector, field_ids::Vector{String};
-                       held::HeldIntervals{H} = HeldTime()) where {H<:Dates.AbstractDateTime}
+                       held::HeldIntervals = HeldTime())
     allunique(field_ids) || throw(ArgumentError("Field ids must be unique"))
     isempty(games) && return String[]
     T = typeof(first(games).starts_at)
@@ -100,7 +99,7 @@ function assign_fields(games::AbstractVector, field_ids::Vector{String};
         tally.counts[tally.away[index], field] += 1
         tally.totals[field] += 1
     end
-    if field_count > 1 && !isempty(games)
+    if field_count > 1
         random = 0x9e3779b97f4a7c15
         # A fixed step budget from one seed; tight shapes with three or more
         # fields can end one game outside the even band. More seeds, keeping the

@@ -38,6 +38,9 @@ function run_checks()::Bool
     stamp_schedule = T.schedule_bracket(plan, stamp0, 60, ["f1", "f2"]; held = stamp_held)
     ok &= check("schedule_bracket(AbstractDateTime)",
         stamp_schedule isa T.BracketSchedule{TrimStamp} && length(stamp_schedule.games) == 11)
+    stamp_games = [(; home = "t1", away = "t2", starts_at = stamp0, ends_at = stamp0 + Minute(60))]
+    ok &= check("assign_fields(AbstractDateTime)",
+        T.assign_fields(stamp_games, ["f1", "f2"]; held = stamp_held) == ["f2"])
     games = @NamedTuple{home::String, away::String, starts_at::DateTime, ends_at::DateTime}[]
     for (index, round) in enumerate(rounds), (home, away) in round
         starts_at = start + Hour(index)

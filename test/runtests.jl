@@ -368,7 +368,15 @@ import Tournaments as T
         assigned = T.assign_fields(games, ["f1", "f2"]; held)
         @test assigned[1] == "f2"
         @test length(assigned) == 2
-        @test T.assign_fields(games, ["f1", "f2"]) == ["f1", "f2"] || length(T.assign_fields(games, ["f1", "f2"])) == 2
+        @test sort(T.assign_fields(games, ["f1", "f2"])) == ["f1", "f2"]
+        @test_throws ArgumentError T.assign_fields(games, ["f1"]; held)
+        @test T.schedule_bracket(plan, t0, 60, String[]) isa T.BracketSchedule{MicroStamp}
+        @test T.BracketSchedule(; scheduled_ends_at = t0) isa T.BracketSchedule{MicroStamp}
+        @test T.BracketGame(; plan_index = 1, slot = 1, ends_at = t0) isa T.BracketGame{MicroStamp}
+        game = T.BracketGame(1, nothing, nothing, nothing, 1)
+        @test game === T.BracketGame(; plan_index = 1, slot = 1)
+        @test T.BracketSchedule(; games = T.BracketGame[game]).games == [game]
+        @test T.BracketSchedule(T.BracketGame[], 0, nothing) isa T.BracketSchedule{DateTime}
         @test isempty(T.assign_fields(typeof(games)(), ["f1", "f2"]))
     end
 
