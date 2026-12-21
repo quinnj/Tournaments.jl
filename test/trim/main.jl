@@ -3,6 +3,14 @@
 using Dates
 import Tournaments as T
 
+struct TrimStamp <: Dates.AbstractDateTime
+    us::Int64
+end
+Dates.value(t::TrimStamp) = t.us
+Base.hash(t::TrimStamp, h::UInt) = hash(t.us, h)
+Base.:+(t::TrimStamp, m::Dates.Minute) = TrimStamp(t.us + Int64(Dates.value(m)) * 60_000_000)
+Base.isless(a::TrimStamp, b::TrimStamp) = isless(a.us, b.us)
+
 function check(name::String, ok::Bool)::Bool
     println(Core.stdout, ok ? "ok   " : "FAIL ", name)
     return ok
@@ -25,6 +33,11 @@ function run_checks()::Bool
     held = T.HeldTime("f1" => [(start, start + Hour(1))])
     schedule = T.schedule_bracket(plan, start, 60, ["f1", "f2"]; held, rest_slots = 1)
     ok &= check("schedule_bracket", length(schedule.games) == 11 && schedule.scheduled_ends_at !== nothing)
+    stamp0 = TrimStamp(1_780_000_000_000_123)
+    stamp_held = T.HeldIntervals{TrimStamp}("f1" => [(stamp0, stamp0 + Minute(60))])
+    stamp_schedule = T.schedule_bracket(plan, stamp0, 60, ["f1", "f2"]; held = stamp_held)
+    ok &= check("schedule_bracket(AbstractDateTime)",
+        stamp_schedule isa T.BracketSchedule{TrimStamp} && length(stamp_schedule.games) == 11)
     games = @NamedTuple{home::String, away::String, starts_at::DateTime, ends_at::DateTime}[]
     for (index, round) in enumerate(rounds), (home, away) in round
         starts_at = start + Hour(index)

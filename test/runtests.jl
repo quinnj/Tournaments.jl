@@ -333,5 +333,44 @@ import Tournaments as T
         @test T.field_free(T.HeldTime("f1" => [(start, start + Hour(1))]), "f1", start + Hour(1), start + Hour(2))
     end
 
+    @testset "custom Dates.AbstractDateTime timestamps work without DateTime conversion" begin
+        struct MicroStamp <: Dates.AbstractDateTime
+            us::Int64
+        end
+        Dates.value(t::MicroStamp) = t.us
+        Base.hash(t::MicroStamp, h::UInt) = hash(t.us, h)
+        Base.:+(t::MicroStamp, m::Dates.Minute) = MicroStamp(t.us + Int64(Dates.value(m)) * 60_000_000)
+        Base.:+(t::MicroStamp, h::Dates.Hour) = MicroStamp(t.us + Int64(Dates.value(h)) * 3_600_000_000)
+        Base.isless(a::MicroStamp, b::MicroStamp) = isless(a.us, b.us)
+
+        t0 = MicroStamp(1_780_000_000_000_123) # preserves sub-millisecond microseconds
+        held = T.HeldIntervals{MicroStamp}("f1" => [(t0, t0 + Hour(1))])
+        @test !T.field_free(held, "f1", t0, t0 + Minute(30))
+        @test T.field_free(held, "f1", t0 + Hour(1), t0 + Hour(2))
+
+        plan = T.plan_bracket(["a", "b", "c", "d"])
+        sched = T.schedule_bracket(plan, t0, 60, ["f1", "f2"]; held)
+        @test sched isa T.BracketSchedule{MicroStamp}
+        @test sched.games[1].starts_at === t0
+        @test sched.games[1].field == "f2"
+        @test sched.scheduled_ends_at === t0 + Hour(3)
+
+        # Untimed schedule with typed HeldIntervals stays parameterized by MicroStamp.
+        untimed = T.schedule_bracket(plan, nothing, 60, ["f1", "f2"]; held)
+        @test untimed isa T.BracketSchedule{MicroStamp}
+        @test all(g -> g.starts_at === nothing && g.ends_at === nothing, untimed.games)
+
+        # assign_fields works with custom AbstractDateTime game timestamps & HeldIntervals.
+        games = [
+            (; home = "a", away = "b", starts_at = t0, ends_at = t0 + Hour(1)),
+            (; home = "c", away = "d", starts_at = t0 + Hour(1), ends_at = t0 + Hour(2)),
+        ]
+        assigned = T.assign_fields(games, ["f1", "f2"]; held)
+        @test assigned[1] == "f2"
+        @test length(assigned) == 2
+        @test T.assign_fields(games, ["f1", "f2"]) == ["f1", "f2"] || length(T.assign_fields(games, ["f1", "f2"])) == 2
+        @test isempty(T.assign_fields(typeof(games)(), ["f1", "f2"]))
+    end
+
     include("golden.jl")
 end

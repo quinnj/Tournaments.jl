@@ -1,20 +1,29 @@
 """
+    HeldIntervals{T<:Dates.AbstractDateTime}
+
+Field time already taken, with timestamps of type `T`: field id => the
+`(starts_at, ends_at)` spans booked on it, such as games another schedule holds.
+A field is busy during a span from its start up to, but not including, its end.
+"""
+const HeldIntervals{T<:Dates.AbstractDateTime} = Dict{String,Vector{Tuple{T,T}}}
+
+"""
     HeldTime
 
-Field time already taken: field id => the `(starts_at, ends_at)` spans booked on
-it, such as games another schedule holds. A field is busy during a span from its
-start up to, but not including, its end.
+Convenience alias for [`HeldIntervals{DateTime}`](@ref).
 """
-const HeldTime = Dict{String,Vector{Tuple{DateTime,DateTime}}}
+const HeldTime = HeldIntervals{DateTime}
 
 """
-    field_free(held::HeldTime, field::String, starts_at::DateTime, ends_at::DateTime) -> Bool
+    field_free(held::HeldIntervals, field::String, starts_at::Dates.AbstractDateTime, ends_at::Dates.AbstractDateTime) -> Bool
 
 Whether `field` is free from `starts_at` to `ends_at`: no span `held` books on it
 overlaps that time. Spans that only touch, one ending as the other starts, don't
 overlap.
 """
-function field_free(held::HeldTime, field_id::String, starts_at::DateTime, ends_at::DateTime)
+function field_free(held::HeldIntervals{H}, field_id::String,
+                    starts_at::T, ends_at::T) where {H<:Dates.AbstractDateTime, T<:Dates.AbstractDateTime}
+    isempty(held) && return true
     spans = get(held, field_id, nothing)
     spans === nothing && return true
     return !any(span -> span[1] < ends_at && starts_at < span[2], spans)
@@ -54,12 +63,14 @@ start together, so a game still running when a later one starts is an
 `ArgumentError`, as are repeated field ids.
 """
 function assign_fields(games::AbstractVector, field_ids::Vector{String};
-                       held::HeldTime = HeldTime())
+                       held::HeldIntervals{H} = HeldTime()) where {H<:Dates.AbstractDateTime}
     allunique(field_ids) || throw(ArgumentError("Field ids must be unique"))
-    _check_no_staggered_overlap(games)
+    isempty(games) && return String[]
+    T = typeof(first(games).starts_at)
+    _check_no_staggered_overlap(games, T)
     field_count = length(field_ids)
     team_index = Dict{String,Int}()
-    start_index = Dict{DateTime,Int}()
+    start_index = Dict{T,Int}()
     for game in games
         get!(team_index, game.home, length(team_index) + 1)
         get!(team_index, game.away, length(team_index) + 1)
@@ -135,8 +146,8 @@ function assign_fields(games::AbstractVector, field_ids::Vector{String};
 end
 
 "Throw unless every game still running at a later game's start began at that same time."
-function _check_no_staggered_overlap(games::AbstractVector)
-    latest_end = Dict{DateTime,DateTime}()   # start => the latest end of games starting then
+function _check_no_staggered_overlap(games::AbstractVector, ::Type{T}) where {T<:Dates.AbstractDateTime}
+    latest_end = Dict{T,T}()   # start => the latest end of games starting then
     for game in games
         latest_end[game.starts_at] = max(get(latest_end, game.starts_at, game.ends_at), game.ends_at)
     end
